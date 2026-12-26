@@ -740,12 +740,16 @@ BochsGetVideoChildDescriptor(
     *VideoChildType = Monitor;
 
     if (pChildDescriptor &&
-        ChildEnumInfo->ChildDescriptorSize >= VBE_EDID_SIZE &&
-        !DeviceExtension->IoPorts.RangeInIoSpace)
+        ChildEnumInfo->ChildDescriptorSize >= VBE_EDID_SIZE)
     {
-        memcpy(pChildDescriptor,
-               DeviceExtension->IoPorts.Mapped,
-               VBE_EDID_SIZE);
+        if (DeviceExtension->IoPorts.RangeInIoSpace)
+            VideoPortReadPortBufferUchar(DeviceExtension->IoPorts.Mapped,
+                                         pChildDescriptor,
+                                         VBE_EDID_SIZE);
+        else
+            VideoPortReadRegisterBufferUchar(DeviceExtension->IoPorts.Mapped,
+                                             pChildDescriptor,
+                                             VBE_EDID_SIZE);
     }
 
     VideoDebugPrint((Info, "Bochs: BochsGetVideoChildDescriptor Exit Uid:%d\n", ChildEnumInfo->ChildIndex));
