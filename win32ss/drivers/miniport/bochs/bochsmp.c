@@ -45,9 +45,8 @@ BochsFreeResources(
     }
 }
 
-CODE_SEG("PAGE")
-static VOID
-BochsWriteDispI(
+FORCEINLINE VOID
+BochsWriteDispIUnlocked(
     _In_ PBOCHS_DEVICE_EXTENSION DeviceExtension,
     _In_ ULONG Index,
     _In_ USHORT Value)
@@ -63,9 +62,8 @@ BochsWriteDispI(
     }
 }
 
-CODE_SEG("PAGE")
-static USHORT
-BochsReadDispI(
+FORCEINLINE USHORT
+BochsReadDispIUnlocked(
     _In_ PBOCHS_DEVICE_EXTENSION DeviceExtension,
     _In_ ULONG Index)
 {
@@ -81,14 +79,51 @@ BochsReadDispI(
 }
 
 CODE_SEG("PAGE")
+static VOID
+BochsWriteDispI(
+    _In_ PBOCHS_DEVICE_EXTENSION DeviceExtension,
+    _In_ ULONG Index,
+    _In_ USHORT Value)
+{
+    UCHAR OldIrql;
+
+    VideoPortAcquireSpinLock(DeviceExtension, DeviceExtension->DispiLock, &OldIrql);
+    BochsWriteDispIUnlocked(DeviceExtension, Index, Value);
+    VideoPortReleaseSpinLock(DeviceExtension, DeviceExtension->DispiLock, OldIrql);
+}
+
+CODE_SEG("PAGE")
+static USHORT
+BochsReadDispI(
+    _In_ PBOCHS_DEVICE_EXTENSION DeviceExtension,
+    _In_ ULONG Index)
+{
+    USHORT Value;
+    UCHAR OldIrql;
+
+    VideoPortAcquireSpinLock(DeviceExtension, DeviceExtension->DispiLock, &OldIrql);
+    Value = BochsReadDispIUnlocked(DeviceExtension, Index);
+    VideoPortReleaseSpinLock(DeviceExtension, DeviceExtension->DispiLock, OldIrql);
+
+    return Value;
+}
+
+CODE_SEG("PAGE")
 static BOOLEAN
 BochsWriteDispIAndCheck(
     _In_ PBOCHS_DEVICE_EXTENSION DeviceExtension,
     _In_ ULONG Index,
     _In_ USHORT Value)
 {
-    BochsWriteDispI(DeviceExtension, Index, Value);
-    return BochsReadDispI(DeviceExtension, Index) == Value;
+    USHORT Read;
+    UCHAR OldIrql;
+
+    VideoPortAcquireSpinLock(DeviceExtension, DeviceExtension->DispiLock, &OldIrql);
+    BochsWriteDispIUnlocked(DeviceExtension, Index, Value);
+    Read = BochsReadDispIUnlocked(DeviceExtension, Index);
+    VideoPortReleaseSpinLock(DeviceExtension, DeviceExtension->DispiLock, OldIrql);
+
+    return Read == Value;
 }
 
 CODE_SEG("PAGE")
@@ -458,6 +493,7 @@ BochsFindAdapter(
 {
     PBOCHS_DEVICE_EXTENSION DeviceExtension = HwDeviceExtension;
     VIDEO_ACCESS_RANGE AccessRanges[2] = {0};
+    VP_STATUS Status;
 
     if (ConfigInfo->Length < sizeof(*ConfigInfo))
         return ERROR_INVALID_PARAMETER;
@@ -508,6 +544,16 @@ BochsFindAdapter(
         VideoDebugPrint((Error, "Bochs: failed to map dispi interface\n"));
         return ERROR_DEV_NOT_EXIST;
     }
+
+    /* Spinlock */
+    Status = VideoPortCreateSpinLock(DeviceExtension, &DeviceExtension->DispiLock);
+    if (Status != NO_ERROR)
+    {
+        VideoPortFreeDeviceBase(DeviceExtension, DeviceExtension->IoPorts.Mapped);
+        DeviceExtension->IoPorts.Mapped = NULL;
+        return Status;
+    }
+
     VideoDebugPrint((Info, "Bochs: address 0x%x mapped to 0x%p\n",
                      DeviceExtension->IoPorts.RangeStart.LowPart,
                      DeviceExtension->IoPorts.Mapped));
