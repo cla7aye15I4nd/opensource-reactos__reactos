@@ -248,6 +248,12 @@ BochsMapVideoMemory(
     MapInformation->VideoRamLength = 4 *
         DeviceExtension->AvailableModeInfo[DeviceExtension->CurrentMode].XResolution *
         DeviceExtension->AvailableModeInfo[DeviceExtension->CurrentMode].YResolution;
+    if (MapInformation->VideoRamLength > DeviceExtension->FrameBuffer.RangeLength)
+    {
+        VideoDebugPrint((Error, "BochsMapVideoMemory - Requested memory range too big\n"));
+        StatusBlock->Status = ERROR_NOT_ENOUGH_MEMORY;
+        return FALSE;
+    }
 
     Status = VideoPortMapMemory(DeviceExtension,
                                 VideoMemory,
