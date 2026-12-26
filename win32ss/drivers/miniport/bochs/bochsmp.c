@@ -717,7 +717,7 @@ BochsGetVideoChildDescriptor(
 
     VideoDebugPrint((Info, "Bochs: BochsGetVideoChildDescriptor Entry\n"));
 
-    if (ChildEnumInfo->Size < sizeof(*VideoChildType))
+    if (ChildEnumInfo->Size < sizeof(*ChildEnumInfo))
         return VIDEO_ENUM_NO_MORE_DEVICES;
 
     if (ChildEnumInfo->ChildIndex == 0)
